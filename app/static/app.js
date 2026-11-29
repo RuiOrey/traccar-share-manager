@@ -39,7 +39,7 @@ function escapeHtml(value) {
 }
 
 async function loadDevices() {
-  const devices = await api("/api/devices");
+  const devices = await api("api/devices");
   deviceSelect.innerHTML = "";
   for (const device of devices) {
     const option = document.createElement("option");
@@ -50,7 +50,7 @@ async function loadDevices() {
 }
 
 async function loadShares() {
-  const shares = await api("/api/shares");
+  const shares = await api("api/shares");
   sharesBody.innerHTML = "";
   emptyBox.hidden = shares.length > 0;
   for (const share of shares) {
@@ -71,7 +71,7 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   errorBox.hidden = true;
   try {
-    await api("/api/shares", {
+    await api("api/shares", {
       method: "POST",
       body: JSON.stringify({
         device_id: Number(deviceSelect.value),
@@ -99,7 +99,7 @@ sharesBody.addEventListener("click", async (event) => {
   if (target.dataset.revoke) {
     if (!confirm("Revoke this share? The link will stop working.")) return;
     try {
-      await api(`/api/shares/${target.dataset.revoke}`, { method: "DELETE" });
+      await api(`api/shares/${target.dataset.revoke}`, { method: "DELETE" });
       await loadShares();
     } catch (error) {
       alert(error.message);
