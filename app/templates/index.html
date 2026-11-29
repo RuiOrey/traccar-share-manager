@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Traccar Share Manager</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Traccar Share Manager</h1>
+      <p class="muted">Create share links without losing the URL. One active share per device.</p>
+    </header>
+
+    <section class="card">
+      <h2>New share</h2>
+      <form id="create-form">
+        <label>Device
+          <select id="device" required></select>
+        </label>
+        <label>Validity (hours)
+          <input id="hours" type="number" min="0.1" max="168" step="0.5" value="1" required>
+        </label>
+        <button type="submit">Create share</button>
+      </form>
+      <p id="create-error" class="error" hidden></p>
+    </section>
+
+    <section class="card">
+      <h2>Active shares</h2>
+      <p class="muted">The link is stored here, so you can copy it again while it is valid.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Device</th><th>Expires</th><th>Link</th><th></th></tr>
+          </thead>
+          <tbody id="shares-body"></tbody>
+        </table>
+      </div>
+      <p id="empty" class="muted" hidden>No active shares.</p>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

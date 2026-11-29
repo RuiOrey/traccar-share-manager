@@ -1,0 +1,5 @@
+# Add inside the Traccar site block, before the catch-all reverse_proxy.
+handle /share-manager/* {
+    uri strip_prefix /share-manager
+    reverse_proxy share-manager:8090
+}

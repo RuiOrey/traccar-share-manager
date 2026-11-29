@@ -1,0 +1,19 @@
+services:
+  share-manager:
+    build: .
+    container_name: traccar-share-manager
+    restart: unless-stopped
+    env_file: .env
+    expose:
+      - "8090"
+    volumes:
+      - sharemanager_data:/data
+    networks:
+      - caddy_net
+
+volumes:
+  sharemanager_data:
+
+networks:
+  caddy_net:
+    external: true
