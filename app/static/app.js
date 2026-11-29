@@ -19,7 +19,7 @@ function localDateTime(date) {
 }
 
 function setDefaultExpiration() {
-  expirationInput.value = localDateTime(new Date(Date.now() + 60 * 1000));
+  expirationInput.value = localDateTime(new Date(Date.now() + 60 * 60 * 1000));
 }
 
 async function api(path, options = {}) {
