@@ -1,11 +1,26 @@
 const $ = (selector) => document.querySelector(selector);
 
 const deviceSelect = $("#device");
-const hoursInput = $("#hours");
+const expirationInput = $("#expiration");
 const form = $("#create-form");
 const errorBox = $("#create-error");
 const sharesBody = $("#shares-body");
 const emptyBox = $("#empty");
+
+let map = null;
+let marker = null;
+
+function pad(value) {
+  return String(value).padStart(2, "0");
+}
+
+function localDateTime(date) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function setDefaultExpiration() {
+  expirationInput.value = localDateTime(new Date(Date.now() + 60 * 1000));
+}
 
 async function api(path, options = {}) {
   const response = await fetch(path, {
@@ -38,6 +53,39 @@ function escapeHtml(value) {
   }[char]));
 }
 
+function initMap() {
+  if (map || typeof L === "undefined") return;
+  map = L.map("map").setView([39.5, -8.0], 6);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap contributors",
+  }).addTo(map);
+}
+
+async function loadPosition(deviceId) {
+  if (!deviceId || typeof L === "undefined") return;
+  initMap();
+  try {
+    const positions = await api(`api/positions?device_id=${deviceId}`);
+    if (!positions.length) return;
+    const latest = positions[positions.length - 1];
+    const lat = Number(latest.latitude);
+    const lon = Number(latest.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    if (!marker) {
+      marker = L.marker([lat, lon]).addTo(map);
+    } else {
+      marker.setLatLng([lat, lon]);
+    }
+    marker.bindPopup(
+      `${latest.deviceTime || latest.fixTime || ""}<br>${lat.toFixed(5)}, ${lon.toFixed(5)}`
+    ).openPopup();
+    map.setView([lat, lon], 15);
+  } catch (error) {
+    console.error("position error", error);
+  }
+}
+
 async function loadDevices() {
   const devices = await api("api/devices");
   deviceSelect.innerHTML = "";
@@ -46,6 +94,9 @@ async function loadDevices() {
     option.value = device.id;
     option.textContent = `${device.name || device.uniqueId} (${device.status || "?"})`;
     deviceSelect.appendChild(option);
+  }
+  if (devices.length) {
+    await loadPosition(deviceSelect.value);
   }
 }
 
@@ -71,11 +122,15 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   errorBox.hidden = true;
   try {
+    const expiration = new Date(expirationInput.value);
+    if (Number.isNaN(expiration.getTime())) {
+      throw new Error("Choose a valid date and time.");
+    }
     await api("api/shares", {
       method: "POST",
       body: JSON.stringify({
         device_id: Number(deviceSelect.value),
-        hours: Number(hoursInput.value),
+        expiration: expiration.toISOString(),
       }),
     });
     await loadShares();
@@ -107,7 +162,12 @@ sharesBody.addEventListener("click", async (event) => {
   }
 });
 
+deviceSelect.addEventListener("change", () => {
+  loadPosition(deviceSelect.value).catch((error) => console.error(error));
+});
+
 (async () => {
+  setDefaultExpiration();
   try {
     await loadDevices();
     await loadShares();

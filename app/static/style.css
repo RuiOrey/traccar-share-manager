@@ -70,3 +70,10 @@ td a { color: var(--accent); overflow-wrap: anywhere; }
 @media (max-width: 720px) {
   form { grid-template-columns: 1fr; }
 }
+
+.map {
+  height: 320px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin-top: 12px;
+}

@@ -72,19 +72,53 @@ def create_app() -> Flask:
             [serialize(share) for share in db.list_active(app.config["DATABASE_PATH"])]
         )
 
+    @app.get("/api/positions")
+    def positions():
+        device_id = request.args.get("device_id", type=int)
+        if not device_id:
+            return jsonify(error="device_id is required"), 400
+        try:
+            return jsonify(traccar.positions(device_id))
+        except TraccarError as exc:
+            return jsonify(error=str(exc)), exc.status or 502
+
     @app.post("/api/shares")
     def create_share():
         data = request.get_json(silent=True) or {}
         try:
             device_id = int(data.get("device_id") or 0)
-            hours = float(data.get("hours") or app.config["DEFAULT_HOURS"])
         except (TypeError, ValueError):
-            return jsonify(error="device_id/hours invalid"), 400
+            return jsonify(error="device_id invalid"), 400
         if device_id <= 0:
             return jsonify(error="device_id is required"), 400
-        if hours <= 0 or hours > app.config["MAX_HOURS"]:
+        now = datetime.now(timezone.utc)
+        expiration_raw = data.get("expiration")
+        if expiration_raw:
+            try:
+                expires = datetime.fromisoformat(
+                    str(expiration_raw).replace("Z", "+00:00")
+                )
+            except ValueError:
+                return jsonify(error="expiration invalid"), 400
+            if expires.tzinfo is None:
+                expires = expires.replace(tzinfo=timezone.utc)
+            expires = expires.astimezone(timezone.utc)
+        else:
+            try:
+                hours = float(data.get("hours") or app.config["DEFAULT_HOURS"])
+            except (TypeError, ValueError):
+                return jsonify(error="expiration/hours invalid"), 400
+            if hours <= 0 or hours > app.config["MAX_HOURS"]:
+                return (
+                    jsonify(error=f"hours must be between 0 and {app.config['MAX_HOURS']}"),
+                    400,
+                )
+            expires = now + timedelta(hours=hours)
+        if expires <= now:
+            return jsonify(error="expiration must be in the future"), 400
+        if expires > now + timedelta(hours=app.config["MAX_HOURS"]):
             return (
-                jsonify(error=f"hours must be between 0 and {app.config['MAX_HOURS']}"),
+                jsonify(error=f"expiration must be within {app.config['MAX_HOURS']} hours"),
                 400,
             )
         path = app.config["DATABASE_PATH"]
@@ -106,7 +140,6 @@ def create_app() -> Flask:
             return jsonify(error=str(exc)), exc.status or 502
         if not device:
             return jsonify(error="Device not found"), 404
-        expires = datetime.now(timezone.utc) + timedelta(hours=hours)
         try:
             token = traccar.share_device(device_id, expires.isoformat())
         except TraccarError as exc:

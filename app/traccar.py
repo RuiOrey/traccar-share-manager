@@ -76,6 +76,20 @@ class TraccarClient:
             raise TraccarError("Traccar devices response is not a list")
         return data
 
+    def positions(self, device_id: int) -> list[dict[str, Any]]:
+        response = self._request(
+            "GET", "/api/positions", params={"deviceId": int(device_id)}
+        )
+        if response.status_code >= 400:
+            raise TraccarError(
+                f"Traccar positions error: HTTP {response.status_code}",
+                response.status_code,
+            )
+        data = response.json()
+        if not isinstance(data, list):
+            raise TraccarError("Traccar positions response is not a list")
+        return data
+
     def share_device(self, device_id: int, expiration: str) -> str:
         response = self._request(
             "POST",
