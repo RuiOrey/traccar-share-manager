@@ -1,3 +1,5 @@
+import base64
+import json
 from typing import Any
 
 import jwt
@@ -112,6 +114,25 @@ class TraccarClient:
             raise TraccarError("Traccar returned an empty share token")
         return token
 
+    def get_share(self, device_id: int) -> dict[str, Any] | None:
+        response = self._request(
+            "GET", "/api/share/device", params={"deviceId": int(device_id)}
+        )
+        if response.status_code in (204, 404):
+            return None
+        if response.status_code >= 400:
+            raise TraccarError(
+                f"Traccar share lookup error: HTTP {response.status_code}",
+                response.status_code,
+            )
+        try:
+            data = response.json()
+        except ValueError:
+            return None
+        if not isinstance(data, dict) or not data.get("token"):
+            return None
+        return data
+
     def delete_user(self, user_id: int) -> bool:
         response = self._request("DELETE", f"/api/users/{int(user_id)}")
         if response.status_code == 404:
@@ -139,11 +160,26 @@ class TraccarClient:
         try:
             return jwt.decode(token, options={"verify_signature": False})
         except Exception:
+            pass
+        try:
+            padded = token + "=" * ((4 - len(token) % 4) % 4)
+            raw = base64.urlsafe_b64decode(padded)
+        except Exception:
             return {}
+        for index, byte in enumerate(raw):
+            if byte != ord("{"):
+                continue
+            try:
+                payload = json.loads(raw[index:].decode("utf-8"))
+            except Exception:
+                continue
+            if isinstance(payload, dict):
+                return payload
+        return {}
 
     def token_user_id(self, token: str) -> int | None:
         payload = self.decode_token(token)
-        for key in ("sub", "userId", "user", "id"):
+        for key in ("sub", "userId", "user", "id", "u"):
             value = payload.get(key)
             if value is None:
                 continue

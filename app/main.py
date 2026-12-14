@@ -140,16 +140,36 @@ def create_app() -> Flask:
             return jsonify(error=str(exc)), exc.status or 502
         if not device:
             return jsonify(error="Device not found"), 404
+        adopted = False
         try:
             token = traccar.share_device(device_id, expires.isoformat())
         except TraccarError as exc:
-            return jsonify(error=str(exc)), exc.status or 502
+            if exc.status != 409:
+                return jsonify(error=str(exc)), exc.status or 502
+            existing_share = traccar.get_share(device_id)
+            if not existing_share:
+                return jsonify(error=str(exc)), 409
+            token = existing_share["token"]
+            raw_expiration = existing_share.get("expiration")
+            if raw_expiration:
+                try:
+                    expires = datetime.fromisoformat(
+                        str(raw_expiration).replace("Z", "+00:00")
+                    )
+                except ValueError:
+                    return jsonify(error="Traccar share expiration invalid"), 502
+                if expires.tzinfo is None:
+                    expires = expires.replace(tzinfo=timezone.utc)
+                expires = expires.astimezone(timezone.utc)
+            if expires <= now:
+                return jsonify(error="Traccar share has already expired"), 409
+            adopted = True
         temp_user_id = traccar.token_user_id(token)
         share_id = db.create_share(
             path, device, token, temp_user_id, expires.isoformat()
         )
         share = db.get_share(path, share_id)
-        return jsonify(share=serialize(share)), 201
+        return jsonify(share=serialize(share), adopted=adopted), 201
 
     @app.delete("/api/shares/<int:share_id>")
     def revoke_share(share_id: int):
@@ -159,9 +179,10 @@ def create_app() -> Flask:
             return jsonify(error="Share not found"), 404
         if share["revoked_at"]:
             return jsonify(ok=True, already_revoked=True)
-        if share["temp_user_id"]:
+        temp_user_id = share["temp_user_id"] or traccar.token_user_id(share["token"])
+        if temp_user_id:
             try:
-                traccar.delete_user(int(share["temp_user_id"]))
+                traccar.delete_user(int(temp_user_id))
             except TraccarError as exc:
                 return jsonify(error=str(exc)), exc.status or 502
         db.revoke(path, share_id)
